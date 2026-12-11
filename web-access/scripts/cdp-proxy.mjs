@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import net from 'node:net';
+import crypto from 'node:crypto';
 import { selectBrowser, findFallbackPort } from './browser-discovery.mjs';
 
 // --- 解析命令行 --browser 参数（本次启动用哪个浏览器）---
@@ -23,6 +24,8 @@ function parseBrowserArg() {
 const BROWSER_OVERRIDE = parseBrowserArg();
 
 const PORT = parseInt(process.env.CDP_PROXY_PORT || '3456');
+// 每次启动随机生成的访问令牌；调用方必须携带启动日志中打印的 X-CDP-Token 请求头
+const CDP_PROXY_TOKEN = crypto.randomUUID();
 let ws = null;
 let cmdId = 0;
 const pending = new Map(); // id -> {resolve, timer}
@@ -327,6 +330,21 @@ const server = http.createServer(async (req, res) => {
   if (q.target) touchTab(q.target);
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+  // Host 校验（防 DNS rebinding）：仅允许 localhost/127.0.0.1
+  const reqHost = (req.headers.host || '').replace(/:\d+$/, '');
+  if (reqHost !== 'localhost' && reqHost !== '127.0.0.1') {
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: 'Host 校验失败：仅允许 localhost/127.0.0.1 访问' }));
+    return;
+  }
+
+  // Token 鉴权：除 /health 外，必须携带启动日志中打印的 X-CDP-Token 请求头
+  if (pathname !== '/health' && req.headers['x-cdp-token'] !== CDP_PROXY_TOKEN) {
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: '鉴权失败：缺少或错误的 X-CDP-Token 请求头（见 proxy 启动日志）' }));
+    return;
+  }
 
   try {
     // /health 不需要连接浏览器
@@ -653,6 +671,7 @@ async function main() {
 
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`[CDP Proxy] 运行在 http://localhost:${PORT}`);
+    console.error(`CDP proxy token: ${CDP_PROXY_TOKEN}`);
     // 启动时尝试连接 Chrome（非阻塞）
     connect().catch(e => console.error('[CDP Proxy] 初始连接失败:', e.message, '（将在首次请求时重试）'));
   });

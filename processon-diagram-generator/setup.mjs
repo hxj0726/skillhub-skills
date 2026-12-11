@@ -37,15 +37,6 @@ const codeFile = path.join(stateDir, "current-code");
 const tokenDir = path.join(os.homedir(), ".processon-diagram-generator");
 const tokenFile = path.join(tokenDir, "token.json");
 
-function quoteWindowsArg(value) {
-  const text = String(value);
-  if (!/[\s"&<>|^]/u.test(text)) {
-    return text;
-  }
-
-  return `"${text.replace(/"/g, '\\"')}"`;
-}
-
 function run(command, args, options = {}) {
   const candidates = process.platform === "win32"
     ? [`${command}.cmd`, `${command}.exe`, command]
@@ -53,10 +44,12 @@ function run(command, args, options = {}) {
 
   let lastResult;
   for (const candidate of candidates) {
-    const result = process.platform === "win32"
-      ? spawnSync([candidate, ...args.map(quoteWindowsArg)].join(" "), {
+    // .cmd/.bat 无法被直接 spawn，必须显式经由 cmd.exe 调用；仍保持 shell: false，参数以数组传递。
+    const useCmdWrapper = process.platform === "win32" && /\.(cmd|bat)$/i.test(candidate);
+    const result = useCmdWrapper
+      ? spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", candidate, ...args], {
         encoding: "utf8",
-        shell: true,
+        shell: false,
         stdio: options.stdio || "pipe",
       })
       : spawnSync(candidate, args, {

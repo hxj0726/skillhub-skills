@@ -97,7 +97,7 @@ def shift_formula(formula: str, at: int, delta: int) -> str:
       - R1C1 notation
     """
     # Split on quoted sheet names: 'Sheet Name' portions are odd-indexed
-    segments = re.split(r"('[^']*(?:''[^']*)*')", formula)
+    segments = re.split(r"('(?:''|[^'])*')", formula)
     result = []
     for i, seg in enumerate(segments):
         if i % 2 == 1:

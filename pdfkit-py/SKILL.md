@@ -947,6 +947,8 @@ pdfkit.py detect_type --input doc.pdf --pages '[0,1]'
 ### exec_python — 沙箱执行 Python
 
 > 最后手段，仅当现有命令无法完成时使用。
+>
+> ⚠️ 该沙箱为「防误用」缓解措施，并非安全边界；不要用它执行来源不明的代码。
 
 ```bash
 pdfkit.py exec_python --code 'import fitz; doc=fitz.open("doc.pdf"); print(len(doc))'

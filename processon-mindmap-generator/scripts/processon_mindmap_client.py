@@ -150,8 +150,38 @@ def resolve_theme(theme_arg):
     return None
 
 
+def _allowed_read_roots():
+    return [os.path.realpath(p) for p in (
+        tempfile.gettempdir(),                         # 系统临时目录
+        "/tmp",                                       # 常规临时目录（macOS 上与 gettempdir 不同）
+        os.path.join(os.getcwd(), ".agents", "cache"),  # .agents/cache
+        os.getcwd(),                                   # 当前工作目录
+        os.path.dirname(os.path.realpath(__file__)),   # SKILL 脚本目录
+    )]
+
+
+def _allowed_cleanup_roots():
+    return [os.path.realpath(p) for p in (
+        tempfile.gettempdir(),                         # 系统临时目录
+        "/tmp",                                       # 常规临时目录（macOS 上与 gettempdir 不同）
+        os.path.join(os.getcwd(), ".agents", "cache"),  # .agents/cache
+    )]
+
+
+def _guard_path(path, *, roots):
+    """校验 path 的真实路径是否位于给定 roots 之下，越界返回 False。"""
+    real = os.path.realpath(os.path.expanduser(path))
+    for root in roots:
+        if real == root or real.startswith(root + os.sep):
+            return True
+    return False
+
+
 def read_markdown_file(file_path):
     candidate_path = os.path.abspath(os.path.expanduser(file_path))
+    if not _guard_path(candidate_path, roots=_allowed_read_roots()):
+        print(f"错误: 拒绝读取超出允许范围的文件: {file_path}（仅允许系统临时目录、当前工作目录、.agents/cache 及本 SKILL 脚本目录下的文件）", file=sys.stderr)
+        sys.exit(1)
     with open(candidate_path, "r", encoding="utf-8") as f:
         return f.read(), candidate_path
 
@@ -177,6 +207,8 @@ def resolve_markdown_input(markdown_arg=None, markdown_file_arg=None):
 def cleanup_markdown_file(file_path):
     if not file_path:
         return None
+    if not _guard_path(file_path, roots=_allowed_cleanup_roots()):
+        return f"拒绝删除超出允许范围的文件: {file_path}（仅允许系统临时目录与 .agents/cache）"
     try:
         os.remove(file_path)
         return None

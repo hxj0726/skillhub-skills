@@ -3,6 +3,7 @@
 ## 基础信息
 
 - 地址：`http://localhost:3456`
+- 鉴权：除 `/health` 外，所有请求必须携带 proxy 启动日志中打印的 `X-CDP-Token: <token>` 请求头（curl 加 `-H "X-CDP-Token: <token>"`），否则返回 403
 - 启动：`node ~/.claude/skills/web-access/scripts/cdp-proxy.mjs &`
 - 启动后持续运行，不建议主动停止（重启需 Chrome 重新授权）
 - 强制停止：`pkill -f cdp-proxy.mjs`

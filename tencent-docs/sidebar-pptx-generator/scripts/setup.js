@@ -29,11 +29,22 @@ const NC = isColorSupported ? '\x1b[0m' : '';
 // ========== 工具函数 ==========
 
 function exec(cmd, args, options = {}) {
-  const result = spawnSync(cmd, args, {
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-    ...options,
-  });
+  // 统一 shell:false 执行，消除 shell 注入面：
+  //   - 非 win32、或目标是可直接 spawn 的可执行文件（.exe 等）→ 直接 spawn
+  //   - win32 下 .cmd/.bat 及 shell 内建（如 where）→ 必须经 cmd.exe /d /s /c 包装执行
+  const needsCmdExe = process.platform === 'win32'
+    && (/\.(cmd|bat)$/i.test(cmd) || cmd === 'where');
+  const result = needsCmdExe
+    ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmd, ...args], {
+        encoding: 'utf8',
+        ...options,
+        shell: false,
+      })
+    : spawnSync(cmd, args, {
+        encoding: 'utf8',
+        ...options,
+        shell: false,
+      });
   return {
     stdout: (result.stdout || '').trim(),
     stderr: (result.stderr || '').trim(),
@@ -43,7 +54,7 @@ function exec(cmd, args, options = {}) {
 
 function which(command) {
   const cmd = process.platform === 'win32' ? 'where' : 'which';
-  const result = exec(cmd, [command], { shell: true });
+  const result = exec(cmd, [command]);
   if (result.status === 0 && result.stdout) {
     // where 可能返回多行，取第一个
     return result.stdout.split(/\r?\n/)[0].trim();
@@ -361,6 +372,7 @@ async function installSlidep() {
     : path.join(path.dirname(nodePath), 'npm');
   const npmPrefix = getNodePrefix(nodePath);
   const remote = await getRemoteVersion();
+  if (!/^[A-Za-z0-9_.-]+$/.test(remote)) throw new Error(`非法的远程版本号: ${remote}`);
   const installed = getInstalledSlidepVersion();
 
   if (installed && installed === remote) {
@@ -382,10 +394,15 @@ async function installSlidep() {
     args.push('--prefix', npmPrefix);
   }
 
-  const result = spawnSync(npmBin, args, {
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
+  const result = process.platform === 'win32'
+    ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', npmBin, ...args], {
+        stdio: 'inherit',
+        shell: false,
+      })
+    : spawnSync(npmBin, args, {
+        stdio: 'inherit',
+        shell: false,
+      });
 
   if (result.status !== 0) {
     console.error(`${RED}✗ npm install 失败 (exit code ${result.status})${NC}`);

@@ -85,6 +85,7 @@ browser-use wait selector "css"           # Wait for element (--state visible|hi
 browser-use wait text "text"              # Wait for text to appear
 
 # Cookies
+# ⚠️ 导出/读取 Cookie 涉及用户会话凭据，执行前必须告知用途并取得用户明确授权，未经授权禁止使用 cookies export
 browser-use cookies get [--url <url>]     # Get cookies (optionally filtered)
 browser-use cookies set <name> <value>    # Set cookie (--domain, --secure, --http-only, --same-site, --expires)
 browser-use cookies clear [--url <url>]   # Clear cookies
@@ -155,6 +156,8 @@ Chain when you don't need intermediate output. Run separately when you need to p
 ### Authenticated Browsing
 
 When a task requires an authenticated site (Gmail, GitHub, internal tools), use Chrome profiles:
+
+> ⚠️ `--profile` 复用真实浏览器涉及会话凭据与登录态，执行前必须取得用户明确授权，未经授权禁止使用。
 
 ```bash
 browser-use profile list                           # Check available profiles

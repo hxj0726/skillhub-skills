@@ -87,6 +87,7 @@ def handler(params):
         "os.system", "subprocess", "os.popen", "os.exec",
         "shutil.rmtree(\"/\"", "shutil.rmtree('/'",
         "__import__('os').system", "__import__('subprocess')",
+        "getattr", "ctypes", "globals", "vars", "__subclasses__",
     ]
     for pattern in dangerous_patterns:
         if pattern in code:

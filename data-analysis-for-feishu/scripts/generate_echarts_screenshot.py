@@ -19,12 +19,13 @@ async def render_echarts_to_image(option: dict, output_path: str, width: int = 1
     """Use headless browser to render ECharts and take screenshot"""
     browser = await launch(
         headless=True,
-        args=['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=2', '--high-dpi-support=1']
+        args=['--disable-dev-shm-usage', '--force-device-scale-factor=2', '--high-dpi-support=1']
     )
     page = await browser.newPage()
     await page.setViewport({'width': width, 'height': height, 'deviceScaleFactor': 2})
     
     # Generate HTML content
+    option_json = json.dumps(option).replace('<', '\\u003c').replace('>', '\\u003e')
     html_content = f"""
     <!DOCTYPE html>
     <html>
@@ -40,7 +41,7 @@ async def render_echarts_to_image(option: dict, output_path: str, width: int = 1
         <div id="chart"></div>
         <script>
             var myChart = echarts.init(document.getElementById('chart'));
-            var option = {json.dumps(option)};
+            var option = {option_json};
             myChart.setOption(option);
         </script>
     </body>

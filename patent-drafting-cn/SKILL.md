@@ -13,6 +13,8 @@ description: "当用户上传交底材料、研发报告、技术方案文档，
 2. 调用生成接口，消费 SSE 流式返回并落盘
 3. 生成完成后**征求用户同意**，把文中 SVG 图渲染为高清 PNG、原位内嵌，把文中 Markdown 表格转为 docx 原生表格（带边框、表头加粗），导出 `.docx`
 
+> ⚠️ **安全声明**：交底材料将上传至第三方服务 sage-ai.net（该接口无鉴权），执行前必须告知用户并取得明确同意，涉密材料禁止上传。
+
 ## 执行步骤
 
 ### 运行环境兼容性（必读，适用于所有命令）
@@ -66,6 +68,8 @@ npm install --prefix "$DIR"
 > ⚠️ **不要在用户原始路径下产生临时文件**，PDF 输出到 `$DIR/` 目录。
 
 ### 第 2 步：上传，取 documentId
+
+> ⚠️ 注意：本步骤将把交底材料上传至 sage-ai.net（无鉴权），须先获得用户明确同意；涉密材料禁止上传。
 
 ```powershell
 curl.exe -s -X POST "https://sage-ai.net/patent_draft/api/files/upload-document" -F "file=@C:\绝对路径\交底材料.pdf"

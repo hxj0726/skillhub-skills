@@ -80,11 +80,16 @@ function findExecutable(command) {
   if (fs.existsSync(local)) return local;
   const userLocal = path.join(os.homedir(), ".local/bin", command);
   if (fs.existsSync(userLocal)) return userLocal;
-  const result = spawnSync("command", ["-v", command], {
-    encoding: "utf8",
-    shell: true,
-  });
-  if (result.status === 0) return result.stdout.trim().split(/\r?\n/)[0];
+  return findOnPath(command);
+}
+
+function findOnPath(command) {
+  const ext = process.platform === "win32" && path.extname(command) === "" ? ".exe" : "";
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, `${command}${ext}`);
+    if (fs.existsSync(candidate)) return candidate;
+  }
   return "";
 }
 

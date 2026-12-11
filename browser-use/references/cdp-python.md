@@ -1,5 +1,7 @@
 # Raw CDP & Python Session Reference
 
+> ⚠️ 安全警示：`browser-use python`、`browser._run()`、`browser._session` 可在宿主进程执行任意 Python/CDP 操作，仅当用户明确要求底层 CDP 高级操作时使用，禁止 agent 自主调用。
+
 The CLI commands handle most browser interactions. Use `browser-use python` with raw CDP when you need browser-level control the CLI doesn't expose — activating a tab so the user sees it, intercepting network requests, emulating devices, or working with Chrome target IDs directly.
 
 ## How the Python session works
@@ -44,6 +46,8 @@ for i, t in enumerate(targets):
     print(f'{i}: {t.target_id[:12]}... {t.url}')
 "
 ```
+
+> ⚠️ 读取/导出 Cookie 属凭据访问，必须先取得用户明确授权后方可执行。
 
 ### Run JavaScript and get the result
 

@@ -122,7 +122,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/check-deps.mjs"
 
 ### Proxy API
 
-所有操作通过 curl 调用 HTTP API：
+所有操作通过 curl 调用 HTTP API。除 `/health` 外，每次调用必须携带 proxy 启动日志中打印的 token（`CDP proxy token: <token>`），即 curl 加 `-H "X-CDP-Token: <token>"`，否则返回 403：
 
 ```bash
 # 列出用户已打开的 tab

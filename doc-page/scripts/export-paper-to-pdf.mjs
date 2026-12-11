@@ -216,11 +216,16 @@ function renderPdf(pdfPath, renderDir) {
 function findExecutable(command) {
   const bundled = path.join(os.homedir(), ".cache/codex-runtimes/codex-primary-runtime/dependencies/bin", command);
   if (fs.existsSync(bundled)) return bundled;
-  const result = spawnSync("command", ["-v", command], {
-    encoding: "utf8",
-    shell: true,
-  });
-  if (result.status === 0) return result.stdout.trim().split(/\r?\n/)[0];
+  return findOnPath(command);
+}
+
+function findOnPath(command) {
+  const ext = process.platform === "win32" && path.extname(command) === "" ? ".exe" : "";
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, `${command}${ext}`);
+    if (fs.existsSync(candidate)) return candidate;
+  }
   return "";
 }
 

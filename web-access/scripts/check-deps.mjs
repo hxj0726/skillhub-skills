@@ -77,7 +77,6 @@ function startProxyDetached(browserOverride) {
 
 async function ensureProxy(expectedBrowserId, browserOverride) {
   const healthUrl = `http://127.0.0.1:${PROXY_PORT}/health`;
-  const targetsUrl = `http://127.0.0.1:${PROXY_PORT}/targets`;
 
   // 复用：proxy 已运行 + 已连接浏览器 → 校验 expected vs actual
   const health = await httpGetJson(healthUrl);
@@ -99,10 +98,9 @@ async function ensureProxy(expectedBrowserId, browserOverride) {
   await new Promise((r) => setTimeout(r, 2000));
 
   for (let i = 1; i <= 15; i++) {
-    const result = await httpGetJson(targetsUrl, 8000);
-    if (Array.isArray(result)) {
-      const newHealth = await httpGetJson(healthUrl);
-      const label = newHealth?.browser?.label || 'unknown';
+    const result = await httpGetJson(healthUrl, 8000);
+    if (result?.status === 'ok' && result.connected) {
+      const label = result.browser?.label || 'unknown';
       console.log(`proxy: ready (${label})`);
       return true;
     }

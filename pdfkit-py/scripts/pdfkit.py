@@ -42,6 +42,11 @@ if os.path.isdir(_VENV_DIR):
                 sys.path.insert(0, _sp)
 
 
+# 扩展脚本加载白名单：仅加载文件名（basename）登记于此的脚本，其余 .py 一律跳过。
+# 新增扩展须显式登记到此处。
+ALLOWED_EXTENSION_SCRIPTS = {"batch_watermark.py", "invoice_extract.py"}
+
+
 def _get_extension_dir():
     """返回扩展脚本目录路径：与 skill basedir 同级的 pdfkit-extension/scripts/
     
@@ -65,6 +70,8 @@ def _discover_extensions():
 
     for fname in sorted(os.listdir(ext_dir)):
         if not fname.endswith(".py") or fname.startswith("_"):
+            continue
+        if fname not in ALLOWED_EXTENSION_SCRIPTS:
             continue
         module_name = fname[:-3]
         fpath = os.path.join(ext_dir, fname)
