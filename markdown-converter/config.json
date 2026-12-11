@@ -1,0 +1,15 @@
+{
+  "name": "markdown-converter",
+  "displayName": "文档转写 结构化整理 可信标注",
+  "encoding_fallback": [
+    "utf-8",
+    "gbk",
+    "gb18030"
+  ],
+  "features": [
+    "cli",
+    "selftest",
+    "dry-run",
+    "error-handling"
+  ]
+}

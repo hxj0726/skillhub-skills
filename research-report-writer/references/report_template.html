@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>[主题] 深度投资分析 — YYYY-MM-DD</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #faf6f3; --card: #fff; --text: #1c1917; --muted: #78716c;
+    --border: #e7e5e4; --accent: #7f1d1d; --red: #dc2626; --green: #166534;
+    --blue: #1d4ed8; --amber: #b45309;
+    --header-from: #7f1d1d; --header-to: #b91c1c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.65; padding: 24px 16px;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(160deg, var(--header-from) 0%, var(--header-to) 70%, #450a0a 100%);
+    color: #fff; border-radius: 12px; padding: 28px 24px; margin-bottom: 16px;
+  }
+  .header h1 { font-size: 1.45rem; font-weight: 700; }
+  .header .meta { opacity: 0.88; font-size: 0.85rem; margin-top: 6px; }
+  .tldr {
+    background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+    border-radius: 10px; padding: 16px 18px; margin-bottom: 16px;
+  }
+  .tldr h2 { font-size: 0.95rem; color: var(--accent); margin-bottom: 8px; }
+  .tldr ul { padding-left: 1.1em; font-size: 0.9rem; }
+  .tldr li { margin: 4px 0; }
+  .kpi {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px; margin-bottom: 20px;
+  }
+  .kpi .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; border-left: 4px solid var(--accent);
+  }
+  .kpi .card.up { border-left-color: var(--red); }
+  .kpi .card.down { border-left-color: var(--green); }
+  .kpi .label { font-size: 0.75rem; color: var(--muted); }
+  .kpi .value { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+  h2.section {
+    font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+    font-size: 1.2rem; font-weight: 600; margin: 36px 0 14px;
+    padding-bottom: 8px; border-bottom: 2px solid var(--accent); color: var(--accent);
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px 20px; margin-bottom: 14px;
+  }
+  .callout {
+    border-radius: 8px; padding: 14px 16px; margin: 14px 0; font-size: 0.92rem;
+    border: 1px solid var(--border); background: #fafaf9;
+  }
+  .callout.insight { border-left: 4px solid var(--blue); }
+  .callout.highlight { border-left: 4px solid var(--amber); }
+  .callout.warning { border-left: 4px solid var(--red); background: #fef2f2; }
+  .chart-box { width: 100%; height: 360px; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; background: #f9fafb; }
+  .up { color: var(--red); } .down { color: var(--green); }
+  .risk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 600px) { .risk-grid { grid-template-columns: 1fr; } }
+  .footer {
+    margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border);
+    color: var(--muted); font-size: 0.75rem; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <h1>[主题] 深度投资分析</h1>
+    <div class="meta">副标题 · 整合券商研报 · YYYY-MM-DD</div>
+  </div>
+
+  <div class="tldr">
+    <h2>核心结论</h2>
+    <ul>
+      <li>[3–5 条：时代背景 / 产业逻辑 / 关键环节 / 风险一句话]</li>
+    </ul>
+  </div>
+
+  <div class="kpi">
+    <div class="card"><div class="label">关键数字 1</div><div class="value">XX</div></div>
+    <div class="card up"><div class="label">关键数字 2</div><div class="value up">+X%</div></div>
+    <div class="card"><div class="label">关键数字 3</div><div class="value">XX</div></div>
+    <div class="card down"><div class="label">关键数字 4</div><div class="value">XX</div></div>
+  </div>
+
+  <h2 class="section">一、时代背景</h2>
+  <div class="card">
+    <p>[由表及里第一层]</p>
+    <div class="callout insight">[洞察 Callout]</div>
+  </div>
+  <div id="chart1" class="chart-box"></div>
+
+  <h2 class="section">二、产业逻辑</h2>
+  <div class="card"><p>[第二层]</p></div>
+
+  <h2 class="section">三、细分拆解</h2>
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table>
+      <thead><tr><th>环节</th><th>逻辑</th><th>代表方向</th></tr></thead>
+      <tbody><tr><td>…</td><td>…</td><td>…</td></tr></tbody>
+    </table>
+  </div>
+
+  <h2 class="section">四、投资落点与风险</h2>
+  <div class="risk-grid">
+    <div class="card callout warning"><strong>风险 A</strong><p>…</p></div>
+    <div class="card callout warning"><strong>风险 B</strong><p>…</p></div>
+  </div>
+
+  <div class="footer">
+    数据来源：[券商列表]。以上内容基于公开研报整理，不构成投资建议。
+  </div>
+</div>
+
+<script>
+// 套用 wb-finance ECharts 骨架，只替换 data；交付前 node --check
+// 禁止嵌套 <script>；若 head 已内联 echarts，初始化写在本块内即可
+if (typeof echarts === 'undefined') {
+  var el = document.getElementById('chart1');
+  if (el) el.innerHTML = '<div style="padding:20px;color:#b91c1c">图表库未加载</div>';
+} else {
+  echarts.init(document.getElementById('chart1')).setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['序列A'] },
+    xAxis: { type: 'category', data: ['2023', '2024', '2025'] },
+    yAxis: { type: 'value' },
+    series: [{ name: '序列A', type: 'line', data: [10, 20, 30] }]
+  });
+}
+</script>
+</body>
+</html>

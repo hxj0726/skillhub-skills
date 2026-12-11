@@ -1,0 +1,5 @@
+{
+  "display_name": "openai-whisper",
+  "description_zh": "本地语音转文字（无需 API 密钥）",
+  "description_en": "Local speech-to-text (no API key needed)"
+}

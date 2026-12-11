@@ -1,0 +1,8 @@
+{
+  "display_name": "研报整合写作",
+  "examples_zh": [
+    "帮我搜最近的光模块深度研报，整理投资机遇分析"
+  ],
+  "description_zh": "将多份券商研报整合为一篇深度投资分析报告，含搜索→提取→写作→图表全管线。",
+  "description_en": "Integrate multiple broker reports into a deep investment analysis with full pipeline."
+}

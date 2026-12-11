@@ -1,0 +1,5 @@
+{
+  "display_name": "提示词生成专家",
+  "description_zh": "提示词生成、优化与需求澄清专家。自动理解背景与目标、识别关键信息缺口，按需引导补充需求，将模糊想法或已有 Prompt 转化为结构完整、可直接使用的高质量提示词。",
+  "description_en": "A prompt generation, optimization, and requirement-clarification expert that identifies missing context, asks only necessary follow-up questions, and turns vague ideas or existing prompts into clear, structured, ready-to-use prompts."
+}
