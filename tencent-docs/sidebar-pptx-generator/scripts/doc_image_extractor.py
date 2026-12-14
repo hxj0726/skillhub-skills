@@ -30,6 +30,14 @@ MIN_IMAGE_SIZE = 100 * 1024
 
 # -------------------- 依赖检查 --------------------
 
+def _safe_image_path(output_dir: str, image_filename: str) -> str:
+    """拼接输出路径，并用 realpath 校验其仍位于 output_dir 内，防止路径遍历。"""
+    image_path = os.path.join(output_dir, image_filename)
+    if not os.path.realpath(image_path).startswith(os.path.realpath(output_dir) + os.sep):
+        raise ValueError(f"非法的图片文件名（路径遍历）: {image_filename}")
+    return image_path
+
+
 def _require(package_name: str, install_cmd: str):
     """尝试导入包，失败时提示安装并退出。"""
     try:
@@ -68,7 +76,7 @@ def extract_images_from_pptx(filepath: str, output_dir: str) -> int:
 
                     image_count += 1
                     image_filename = f"pptx_s{slide_num}_img{image_count}.{ext}"
-                    image_path = os.path.join(output_dir, image_filename)
+                    image_path = _safe_image_path(output_dir, image_filename)
                     with open(image_path, "wb") as f:
                         f.write(image_bytes)
                 except Exception:
@@ -104,7 +112,7 @@ def extract_images_from_docx(filepath: str, output_dir: str) -> int:
 
                 image_count += 1
                 image_filename = f"docx_img{image_count}.{ext}"
-                image_path = os.path.join(output_dir, image_filename)
+                image_path = _safe_image_path(output_dir, image_filename)
                 with open(image_path, "wb") as f:
                     f.write(image_bytes)
             except Exception:
@@ -141,7 +149,7 @@ def extract_images_from_xlsx(filepath: str, output_dir: str) -> int:
                     image_filename = f"xlsx_{sheet_name}_img{image_count}.{ext}"
                     # 清理文件名中的非法字符
                     image_filename = "".join(c if c.isalnum() or c in "._-" else "_" for c in image_filename)
-                    image_path = os.path.join(output_dir, image_filename)
+                    image_path = _safe_image_path(output_dir, image_filename)
                     with open(image_path, "wb") as f:
                         f.write(image_bytes)
                 except Exception:

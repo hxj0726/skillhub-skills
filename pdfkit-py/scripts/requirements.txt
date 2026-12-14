@@ -3,7 +3,7 @@
 
 # Core dependencies
 PyMuPDF>=1.23.0
-pypdf>=3.0.0
+pypdf>=7.1.1
 Pillow>=13.0.0
 reportlab>=4.0.0
 numpy>=1.24.0

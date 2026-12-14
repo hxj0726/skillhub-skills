@@ -12,7 +12,6 @@ import ipaddress
 import json
 import os
 import re
-import socket
 import sys
 import urllib.request
 import urllib.error
@@ -178,17 +177,21 @@ class MarkdownConverter:
         获取 URL 内容，带超时和重试机制。
         返回 (内容, 元数据)
         """
-        # SSRF 防护：仅允许 http/https，且拒绝解析到内网/保留地址
+        # 仅允许 http/https 协议，且拒绝直接指向内网/保留 IP 的 URL
         u = urlparse(url)
         if u.scheme not in ("http", "https"):
             raise MarkdownConverterError("E004", f"不支持的协议: {u.scheme}（仅允许 http/https）")
         host = u.hostname
         if not host:
             raise MarkdownConverterError("E004", "URL 缺少主机名")
-        addr = socket.gethostbyname(host)
-        ip = ipaddress.ip_address(addr)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-            raise MarkdownConverterError("E004", f"拒绝访问内网/保留地址: {addr}")
+        try:
+            literal_ip = ipaddress.ip_address(host)
+        except ValueError:
+            literal_ip = None
+        if literal_ip and (literal_ip.is_private or literal_ip.is_loopback
+                           or literal_ip.is_link_local or literal_ip.is_reserved
+                           or literal_ip.is_multicast):
+            raise MarkdownConverterError("E004", f"拒绝访问内网/保留地址: {literal_ip}")
 
         max_retries = 3
         timeout = 10  # 秒

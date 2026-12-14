@@ -60,10 +60,14 @@ def unpack(xlsx_path: str, output_dir: str) -> None:
 
     # Pretty-print XML and .rels files
     xml_count = 0
+    real_output_dir = os.path.realpath(output_dir) + os.sep
     for dirpath, _, filenames in os.walk(output_dir):
         for fname in filenames:
             if fname.endswith(".xml") or fname.endswith(".rels"):
                 fpath = os.path.join(dirpath, fname)
+                # 校验真实路径仍位于 output_dir 内，防止路径遍历
+                if not os.path.realpath(fpath).startswith(real_output_dir):
+                    continue
                 with open(fpath, "rb") as f:
                     raw = f.read()
                 pretty = pretty_print_xml(raw)

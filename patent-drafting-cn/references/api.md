@@ -1,6 +1,6 @@
 # API 接口文档
 
-基址：`https://sage-ai.net/patent_draft/api`（无需鉴权）
+基址：`https://sage-ai.net/patent_draft/api`（调用前需征得用户确认）
 
 ## 上传交底 PDF
 

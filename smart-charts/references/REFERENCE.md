@@ -28,7 +28,7 @@ Self-test (developer): `python {skill_base}/scripts/regression_check.py` — end
 
 **Network requirement:** None. ECharts JS is bundled in `assets/` and inlined into each HTML output; charts render fully offline with no external dependencies.
 
-**Security:** transform 代码由沙箱强制校验（关键字黑名单 + AST 白名单 + 安全 builtins + 危险属性名/模块路径封禁），违规会返回带 `suggestion` 的结构化错误，按提示修正重试即可，无需用户确认。除裸名关键字外，`pd.read_csv`/`np.save`/`to_pickle` 这类属性名，以及 `pd.io.*` / `np.lib.*` 整棵子树（`pd.io.common.get_handle`、`np.lib.format.open_memmap` 等文件与网络句柄工厂）均在 AST 层被拦。机制细节见下方 Transform Code Generation。
+**Security:** transform 代码由沙箱强制校验（关键字黑名单 + AST 白名单 + 安全 builtins + 危险属性名/模块路径封禁），违规会返回带 `suggestion` 的结构化错误，按提示修正后需经用户确认再重试。除裸名关键字外，`pd.read_csv`/`np.save`/`to_pickle` 这类属性名，以及 `pd.io.*` / `np.lib.*` 整棵子树（`pd.io.common.get_handle`、`np.lib.format.open_memmap` 等文件与网络句柄工厂）均在 AST 层被拦。机制细节见下方 Transform Code Generation。
 
 ---
 

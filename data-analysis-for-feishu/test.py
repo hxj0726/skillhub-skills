@@ -10,9 +10,9 @@ import subprocess
 def run_command(cmd, description):
     """Run a command and show result"""
     print(f"\n🔍 Testing: {description}")
-    print(f"Command: {cmd}")
+    print(f"Command: {' '.join(cmd)}")
     try:
-        result = subprocess.run(cmd, shell=True, check=True, capture_output=True, text=True)
+        result = subprocess.run(cmd, shell=False, check=True, capture_output=True, text=True)
         print("✅ Success!")
         if result.stdout:
             print(f"Output: {result.stdout.strip()}")
@@ -36,37 +36,37 @@ def main():
     
     # Test 1: Basic funnel chart
     tests_total += 1
-    cmd = f"python scripts/main.py --type funnel --title 'User Conversion Funnel' --labels 'Visit' 'Register' 'Add to Cart' 'Purchase' 'Repurchase' --values 10000 4500 2200 1200 500 --output test_output/funnel.png"
+    cmd = ["python", "scripts/main.py", "--type", "funnel", "--title", "User Conversion Funnel", "--labels", "Visit", "Register", "Add to Cart", "Purchase", "Repurchase", "--values", "10000", "4500", "2200", "1200", "500", "--output", "test_output/funnel.png"]
     if run_command(cmd, "Basic funnel chart generation"):
         tests_passed +=1
     
     # Test 2: Line chart
     tests_total +=1
-    cmd = f"python scripts/main.py --type line --title 'Weekly Traffic' --x-axis 'Mon' 'Tue' 'Wed' 'Thu' 'Fri' 'Sat' 'Sun' --y-axis 1200 1500 1350 1680 1820 2100 1950 --y-name 'Visits' --area --output test_output/line.png"
+    cmd = ["python", "scripts/main.py", "--type", "line", "--title", "Weekly Traffic", "--x-axis", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "--y-axis", "1200", "1500", "1350", "1680", "1820", "2100", "1950", "--y-name", "Visits", "--area", "--output", "test_output/line.png"]
     if run_command(cmd, "Line chart with area fill"):
         tests_passed +=1
     
     # Test 3: Bar chart
     tests_total +=1
-    cmd = f"python scripts/main.py --type bar --title 'Sales by Region' --x-axis 'East' 'North' 'South' 'West' 'Northwest' 'Northeast' --y-axis 120 98 85 62 45 38 --y-name 'Sales (10k)' --output test_output/bar.png"
+    cmd = ["python", "scripts/main.py", "--type", "bar", "--title", "Sales by Region", "--x-axis", "East", "North", "South", "West", "Northwest", "Northeast", "--y-axis", "120", "98", "85", "62", "45", "38", "--y-name", "Sales (10k)", "--output", "test_output/bar.png"]
     if run_command(cmd, "Bar chart generation"):
         tests_passed +=1
     
     # Test 4: Pie chart
     tests_total +=1
-    cmd = f"python scripts/main.py --type pie --title 'Revenue Composition' --labels 'Product Sales' 'Service' 'Licensing' 'Others' --values 65 20 10 5 --output test_output/pie.png"
+    cmd = ["python", "scripts/main.py", "--type", "pie", "--title", "Revenue Composition", "--labels", "Product Sales", "Service", "Licensing", "Others", "--values", "65", "20", "10", "5", "--output", "test_output/pie.png"]
     if run_command(cmd, "Pie chart generation"):
         tests_passed +=1
     
     # Test 5: Gauge chart
     tests_total +=1
-    cmd = f"python scripts/main.py --type gauge --title 'Annual Target Completion' --value 75 --max 100 --unit '%' --output test_output/gauge.png"
+    cmd = ["python", "scripts/main.py", "--type", "gauge", "--title", "Annual Target Completion", "--value", "75", "--max", "100", "--unit", "%", "--output", "test_output/gauge.png"]
     if run_command(cmd, "Gauge chart generation"):
         tests_passed +=1
     
     # Test 6: Dual axis chart
     tests_total +=1
-    cmd = f"python scripts/main.py --type dual_axis --title 'Monthly Sales & Growth' --x-axis 'Jan' 'Feb' 'Mar' 'Apr' 'May' 'Jun' --y1-axis 120 150 135 180 210 240 --y1-name 'Sales (k)' --y2-axis 0 25 -10 33.3 16.7 14.3 --y2-name 'Growth (%)' --output test_output/dual_axis.png"
+    cmd = ["python", "scripts/main.py", "--type", "dual_axis", "--title", "Monthly Sales & Growth", "--x-axis", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "--y1-axis", "120", "150", "135", "180", "210", "240", "--y1-name", "Sales (k)", "--y2-axis", "0", "25", "-10", "33.3", "16.7", "14.3", "--y2-name", "Growth (%)", "--output", "test_output/dual_axis.png"]
     if run_command(cmd, "Dual axis chart generation"):
         tests_passed +=1
     

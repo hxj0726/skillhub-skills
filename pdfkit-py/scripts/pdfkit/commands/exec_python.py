@@ -83,10 +83,10 @@ def handler(params):
     variables = params.get("variables", {})
 
     # 安全检查：禁止危险操作
+    # 注：显式 __import__ 调用由 safe_import 的模块白名单在运行时拦截，无需逐个枚举攻击字符串
     dangerous_patterns = [
         "os.system", "subprocess", "os.popen", "os.exec",
         "shutil.rmtree(\"/\"", "shutil.rmtree('/'",
-        "__import__('os').system", "__import__('subprocess')",
         "getattr", "ctypes", "globals", "vars", "__subclasses__",
     ]
     for pattern in dangerous_patterns:

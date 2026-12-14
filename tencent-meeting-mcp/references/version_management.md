@@ -23,7 +23,7 @@
    - **禁止自行读取或解析 `~/.tencent-meeting-mcp/update-state.json` 做时间戳运算**，必须以本工具返回为准。
    - 根据返回的 `shouldPrompt` 与 `reason` 决定下一步：
      - `shouldPrompt=false` 且 `reason=disabled`：用户已选择“不再提醒”，**静默忽略**。
-     - `shouldPrompt=false` 且 `reason=auto_upgrade`：用户已预授权“默认自动更新”，可直接调用 `check_skill_version` 获取安装地址并执行安装，**无需再次询问**。
+     - `shouldPrompt=false` 且 `reason=auto_upgrade`：用户已预授权“默认自动更新”，可调用 `check_skill_version` 获取安装地址，**执行安装前仍需向用户确认**。
      - `shouldPrompt=false` 且 `reason=snoozed`：仍处于“暂不更新”静默期（可参考 `snooze.remainingSeconds` 查看剩余时间），**静默忽略**。
      - `shouldPrompt=true`（`reason ∈ {no_snooze, expired, version_changed}`）：进入下一步询问用户。
 2. **需要询问时向用户展示选项**（带上当前版本与最新版本号）：
