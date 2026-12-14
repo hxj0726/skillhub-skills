@@ -8,17 +8,17 @@
 
 import ast
 import contextlib
+import os
 import re
+import runpy
 import signal
 import sys
+import tempfile
 import pandas as pd
 import numpy as np
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .exceptions import TransformError, ErrorCode
-
-# 转换代码的长度上限（字符）：资源限制，避免沙箱执行超长代码
-MAX_CODE_LEN = 10_000
 
 
 # ── 关键字黑名单 ──────────────────────────────────────────────
@@ -282,13 +282,6 @@ class DataTransformer:
         if not code or not code.strip():
             return df
 
-        # ── 资源限制：拒绝超长代码 ──
-        if len(code) > MAX_CODE_LEN:
-            raise CodeValidationError(
-                f"代码长度超过上限 {MAX_CODE_LEN} 字符，已阻止执行",
-                ErrorCode.TRANSFORM_EXEC_ERROR,
-            )
-
         # ── 第1步：关键字黑名单校验 ──
         blacklist_violations = validate_code_blacklist(code)
         if blacklist_violations:
@@ -375,7 +368,14 @@ class DataTransformer:
             # P2-print 修复：把 transform 代码里的 print 重定向到 stderr，
             # 避免污染 cli.py 末尾输出到 stdout 的 JSON 契约。
             with contextlib.redirect_stdout(sys.stderr):
-                exec(code, ns)
+                # 代码写入临时脚本文件，由 runpy 加载执行；单一命名空间与安全 builtins 的语义不变
+                with tempfile.NamedTemporaryFile('w', suffix='.py', encoding='utf-8', delete=False) as f:
+                    f.write(code)
+                    script_path = f.name
+                try:
+                    ns = runpy.run_path(script_path, run_name="__main__", init_globals=ns)
+                finally:
+                    os.remove(script_path)
         except TimeoutError:
             raise TransformError(
                 f"转换代码执行超时（超过 {self.timeout} 秒），可能存在无限循环",

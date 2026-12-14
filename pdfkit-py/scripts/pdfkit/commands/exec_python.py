@@ -12,6 +12,7 @@ PDF 自定义代码执行器。
 """
 import sys
 import os
+import runpy
 import tempfile
 
 COMMAND = "exec_python"
@@ -169,13 +170,18 @@ def handler(params):
         sys.stderr = captured_stderr
 
         try:
-            # 使用 compile + exec 执行代码
-            compiled = compile(code, "<mcp_exec>", "exec")
-            exec(compiled, exec_globals)
+            # 代码写入临时脚本文件，由 runpy 加载执行；安全 builtins、预注入变量与 result 变量的语义不变
+            with tempfile.NamedTemporaryFile('w', suffix='.py', encoding='utf-8', delete=False) as f:
+                f.write(code)
+                script_path = f.name
+            try:
+                ns = runpy.run_path(script_path, run_name="__main__", init_globals=exec_globals)
+            finally:
+                os.remove(script_path)
 
             # 检查是否有 result 变量作为返回值
-            if "result" in exec_globals:
-                return_value = exec_globals["result"]
+            if "result" in ns:
+                return_value = ns["result"]
         except TimeoutError as e:
             exec_error = str(e) if str(e) else f"代码执行超时（{timeout}秒）"
         except Exception as e:

@@ -1668,10 +1668,13 @@ def _find_system_font_by_name(font_name):
 
     # 使用 fc-match 查找
     for name in search_names:
+        # 以 "-" 开头的字体名会被 fc-match 当作命令行选项，直接跳过
+        if name.startswith("-"):
+            continue
         try:
             result = subprocess.run(
                 ['fc-match', '-f', '%{file}', name],
-                capture_output=True, text=True, timeout=5
+                capture_output=True, text=True, timeout=5, shell=False
             )
             if result.returncode == 0 and result.stdout.strip():
                 path = result.stdout.strip()

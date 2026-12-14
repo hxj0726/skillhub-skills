@@ -332,10 +332,12 @@ def _html_to_pdf(input_path, output_path, options):
                     break
     for chrome in chrome_candidates:
         try:
+            # 输入路径转为绝对路径，避免以 "-" 开头的值被 Chromium 当作命令行选项
+            print_to_pdf_arg = "--print-to-pdf=" + str(output_path)
             result = subprocess.run(
                 [chrome, "--headless", "--disable-gpu",
-                 f"--print-to-pdf={output_path}", input_path],
-                capture_output=True, text=True, timeout=120
+                 print_to_pdf_arg, os.path.abspath(input_path)],
+                capture_output=True, text=True, timeout=120, shell=False
             )
             if result.returncode == 0 and os.path.exists(output_path):
                 return {"engine": f"chromium ({chrome})", "pages_converted": -1}
