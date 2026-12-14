@@ -400,6 +400,10 @@ def handler(params):
     x_gap = float(params.get("x_gap", 200))
     y_gap = float(params.get("y_gap", 150))
 
+    # 规范化为绝对真实路径
+    input_path = os.path.realpath(input_path)
+    output_path = os.path.realpath(output_path)
+
     # 确保输出目录存在
     output_dir = os.path.dirname(output_path)
     if output_dir:

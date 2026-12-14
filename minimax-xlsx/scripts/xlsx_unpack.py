@@ -131,4 +131,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Usage: xlsx_unpack.py <input.xlsx> <output_dir>")
         sys.exit(1)
-    unpack(sys.argv[1], sys.argv[2])
+    # 规范化为绝对真实路径
+    unpack(os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2]))

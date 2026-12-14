@@ -61,6 +61,17 @@ def col_number(s: str) -> int:
 # Core shifting logic for formula strings
 # ---------------------------------------------------------------------------
 
+MAX_TEXT_LEN = 50_000_000  # 参与正则处理的文本长度上限（字符）
+
+
+def _safe_path(base_dir: str, fname: str) -> str:
+    """拼接路径并校验真实路径仍位于 base_dir 内，防止路径遍历。"""
+    fpath = os.path.join(base_dir, fname)
+    if not os.path.realpath(fpath).startswith(os.path.realpath(base_dir) + os.sep):
+        raise ValueError(f"路径越界，已拒绝: {fpath}")
+    return fpath
+
+
 def _shift_refs(text: str, at: int, delta: int) -> str:
     """Shift cell references in a non-quoted formula fragment."""
     def replacer(m: re.Match) -> str:
@@ -96,6 +107,8 @@ def shift_formula(formula: str, at: int, delta: int) -> str:
       - Structured references (Table[@Col])
       - R1C1 notation
     """
+    if len(formula) > MAX_TEXT_LEN:
+        return formula  # 超长输入不做正则处理，原样返回
     # Split on quoted sheet names: 'Sheet Name' portions are odd-indexed
     segments = re.split(r"('(?:''|[^'])*')", formula)
     result = []
@@ -234,6 +247,8 @@ def process_chart(path: str, at: int, delta: int) -> int:
     # Charts use DrawingML namespace; we look for <f> elements with range strings
     with open(path, "r", encoding="utf-8") as fh:
         content = fh.read()
+    if len(content) > MAX_TEXT_LEN:
+        return 0  # 超长文件不做正则处理
 
     # Pattern matches content of <f>Sheet1!$A$1:$A$10</f> style elements
     def replace_f(m: re.Match) -> str:
@@ -312,7 +327,7 @@ def main() -> None:
         print(__doc__)
         sys.exit(1)
 
-    work_dir = sys.argv[1]
+    work_dir = os.path.realpath(sys.argv[1])  # 规范化为绝对真实路径
     operation = sys.argv[2].lower()
     at = int(sys.argv[3])
     count = int(sys.argv[4])
@@ -341,7 +356,7 @@ def main() -> None:
     if os.path.isdir(ws_dir):
         for fname in sorted(os.listdir(ws_dir)):
             if fname.endswith(".xml"):
-                fpath = os.path.join(ws_dir, fname)
+                fpath = _safe_path(ws_dir, fname)
                 n = process_worksheet(fpath, at, delta)
                 if n:
                     print(f"  Updated {n:3d} references in xl/worksheets/{fname}")
@@ -352,7 +367,7 @@ def main() -> None:
     if os.path.isdir(charts_dir):
         for fname in sorted(os.listdir(charts_dir)):
             if fname.endswith(".xml"):
-                fpath = os.path.join(charts_dir, fname)
+                fpath = _safe_path(charts_dir, fname)
                 n = process_chart(fpath, at, delta)
                 if n:
                     print(f"  Updated chart ranges in xl/charts/{fname}")
@@ -374,7 +389,7 @@ def main() -> None:
     if os.path.isdir(cache_dir):
         for fname in sorted(os.listdir(cache_dir)):
             if "Definition" in fname and fname.endswith(".xml"):
-                fpath = os.path.join(cache_dir, fname)
+                fpath = _safe_path(cache_dir, fname)
                 n = process_pivot_cache(fpath, at, delta)
                 if n:
                     print(f"  Updated pivot source range in xl/pivotCaches/{fname}")

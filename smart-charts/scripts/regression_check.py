@@ -52,6 +52,24 @@ def rec(name, ok, detail=''):
         print(f"[FAIL] {name}  -- {detail}")
 
 
+MAX_TEXT_LEN = 10_000_000  # 读取文本的长度上限（字符）：避免超长内容被后续正则过度处理
+
+
+def in_dir(path, base):
+    """校验 path 的真实路径位于 base 目录内，防止路径遍历。"""
+    return Path(base).resolve() in Path(path).resolve().parents
+
+
+def read_text_safe(path, base):
+    """读取文本：先校验路径位于 base 内，再限制内容长度。"""
+    if not in_dir(path, base):
+        raise ValueError(f"拒绝读取目录之外的文件: {path}")
+    text = Path(path).read_text(encoding='utf-8')
+    if len(text) > MAX_TEXT_LEN:
+        raise ValueError(f"文件内容超过长度上限: {path}")
+    return text
+
+
 def run_cli(args, timeout=90):
     args = [str(a) for a in args]
     # 统一补 --output-dir：CLI 默认 ./smart_charts_output 是相对 CWD 的，
@@ -62,7 +80,7 @@ def run_cli(args, timeout=90):
             and '--doctor' not in args):
         args += ['--output-dir', str(OUT)]
     proc = subprocess.run([sys.executable, str(CLI)] + args,
-                          capture_output=True, text=True, timeout=timeout)
+                          capture_output=True, text=True, timeout=timeout, shell=False)
     out = None
     if proc.stdout.strip():
         with contextlib.suppress(json.JSONDecodeError):
@@ -80,14 +98,14 @@ def run_many(arg_lists, workers=WORKERS):
 
 def run_dp(args, timeout=60):
     proc = subprocess.run([sys.executable, str(DP)] + [str(a) for a in args],
-                          capture_output=True, text=True, timeout=timeout)
+                          capture_output=True, text=True, timeout=timeout, shell=False)
     return proc.returncode, proc.stdout, proc.stderr
 
 
 def html_of(res):
     """从 run_cli/run_many 的单条结果里取 HTML 全文（未落盘返回空串）。"""
     path = (res[1] or {}).get('chart', {}).get('html_path')
-    return Path(path).read_text(encoding='utf-8') if path and Path(path).exists() else ''
+    return read_text_safe(path, ROOT) if path and Path(path).exists() else ''
 
 
 def seg_of(res):
@@ -399,7 +417,7 @@ for (ctype, fname, _extra), (rc, out, se) in zip(
         continue
     c = out['chart']
     missing = CONTRACT_KEYS - set(c.keys())
-    html_ok = c['html_path'] and Path(c['html_path']).exists() and Path(c['html_path']).stat().st_size > 1024
+    html_ok = c['html_path'] and in_dir(c['html_path'], ROOT) and Path(c['html_path']).exists() and Path(c['html_path']).stat().st_size > 1024
     rec(name, not missing and html_ok,
         f"缺契约键: {missing or '无'}, html: {c['html_path']}")
 
@@ -460,7 +478,7 @@ cfg_path.write_text(json.dumps(charts_cfg, ensure_ascii=False), encoding='utf-8'
     [DATA / 'cities.csv', '--charts-file', cfg_path, '--dry-run'],
 ])
 ok = rc == 0 and out and out.get('summary', {}).get('total') == 3 and out['summary']['succeeded'] == 3 \
-     and all(c.get('success') and Path(c['html_path']).exists() for c in out['charts'])
+     and all(c.get('success') and in_dir(c['html_path'], ROOT) and Path(c['html_path']).exists() for c in out['charts'])
 rec("M1-charts-file多图(3张全成功)", ok,
     f"rc={rc}, {json.dumps(out, ensure_ascii=False)[:300] if out else se[:300]}")
 
@@ -549,7 +567,7 @@ rec("F4-dry-run(html_path=null+plot_stats)",
 
 ok = rc5 == 0 and out5 and out5['chart']['success']
 if ok:
-    html = Path(out5['chart']['html_path']).read_text(encoding='utf-8')
+    html = read_text_safe(out5['chart']['html_path'], ROOT)
     ok = ANNOT in html and SUB in html
 rec("F5-annotation+subtitle注入HTML", ok, f"rc={rc5}")
 
@@ -557,8 +575,8 @@ rec("F5-annotation+subtitle注入HTML", ok, f"rc={rc5}")
 # 断言 xAxis data 数组首元素——value 降序为「上海」，none 原序为「北京」，且两份 HTML 不同
 ok = rcs == 0 and outs and rcn == 0 and outn
 if ok:
-    html_v = Path(outs['chart']['html_path']).read_text(encoding='utf-8')
-    html_n = Path(outn['chart']['html_path']).read_text(encoding='utf-8')
+    html_v = read_text_safe(outs['chart']['html_path'], ROOT)
+    html_n = read_text_safe(outn['chart']['html_path'], ROOT)
     m_v = re.search(r'"data":\s*\[\s*"[^"]+"', html_v)
     m_n = re.search(r'"data":\s*\[\s*"[^"]+"', html_n)
     ok = (m_v is not None and m_v.group(0).rstrip().endswith('"上海"')
@@ -569,7 +587,7 @@ rec("F6-sort=value渲染层降序", ok, f"rc={rcs}/{rcn}")
 # 离线性：ECharts 内联、HTML 不引用任何外部 CDN
 ok = rc12 == 0 and out12 and out12['chart']['success']
 if ok:
-    html = Path(out12['chart']['html_path']).read_text(encoding='utf-8')
+    html = read_text_safe(out12['chart']['html_path'], ROOT)
     ok = 'echarts' in html.lower() and 'src="http' not in html and 'href="http' not in html
 rec("F12-离线HTML(echarts内联无CDN)", ok, f"rc={rc12}, size={len(html) if ok else 'N/A'}")
 
@@ -654,7 +672,7 @@ X_ARGS = {
 X = dict(zip(X_ARGS, run_many(list(X_ARGS.values()))))
 
 # ── P0-1: frontmatter 必须只含平台允许键 ──
-_fm = re.match(r'^---\n(.*?)\n---', (BASE / 'SKILL.md').read_text(encoding='utf-8'), re.DOTALL)
+_fm = re.match(r'^---\n(.*?)\n---', read_text_safe(BASE / 'SKILL.md', BASE), re.DOTALL)
 try:
     import yaml as _yaml
     _keys = set(_yaml.safe_load(_fm.group(1)).keys())
@@ -931,7 +949,7 @@ _cfg = ROOT / 'names_charts.json'
 _cfg.write_text(json.dumps([{"type": "gauge", "title": "A", "y_axis": ["完成率"],
                              "series_name": "达成率"}], ensure_ascii=False), encoding='utf-8')
 rc, out, se = run_cli([DATA / 'gauge.csv', '--charts-file', _cfg])
-_html = Path(out['charts'][0]['html_path']).read_text(encoding='utf-8') if (rc == 0 and out and out.get('charts')) else ''
+_html = read_text_safe(out['charts'][0]['html_path'], ROOT) if (rc == 0 and out and out.get('charts')) else ''
 rec("命名-10-多图透传series_name", rc == 0 and '"name": "达成率"' in _html and '"name": "仪表盘"' not in _html)
 
 # ══════════════════ N: 新增图表针对性验证（map/lines/calendar/effect_scatter…）══════════════════

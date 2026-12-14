@@ -17,8 +17,9 @@ if len(sys.argv) < 3:
     print("Usage: export-paper-docx-fallback.py report.clean.html report.docx", file=sys.stderr)
     sys.exit(2)
 
-clean_html = Path(sys.argv[1])
-output_docx = Path(sys.argv[2])
+# 规范化为绝对真实路径
+clean_html = Path(sys.argv[1]).resolve()
+output_docx = Path(sys.argv[2]).resolve()
 
 ACCENT = "0072B2"
 ACCENT2 = "009E73"

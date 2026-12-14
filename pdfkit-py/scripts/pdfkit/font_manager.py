@@ -165,7 +165,8 @@ def find_system_cjk_font():
         search_dirs = ["/usr/share/fonts", "/usr/local/share/fonts",
                        os.path.expanduser("~/.fonts")]
     elif system == "Windows":
-        search_dirs = [os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts")]
+        # 规范化为绝对真实路径，防止环境变量中的相对片段导致目录越界
+        search_dirs = [os.path.realpath(os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts"))]
 
     cjk_keywords = ["noto", "cjk", "droid", "wqy", "heiti", "songti",
                      "pingfang", "msyh", "simhei", "simsun", "simkai",

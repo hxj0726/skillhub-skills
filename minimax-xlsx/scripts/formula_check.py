@@ -27,6 +27,7 @@ Exit code:
     1 — errors detected (or file cannot be opened)
 """
 
+import os
 import sys
 import zipfile
 import xml.etree.ElementTree as ET
@@ -335,7 +336,7 @@ def main() -> None:
             sheet_filter = sys.argv[i + 1]
             i += 2
         elif arg == "-o" and i + 1 < len(sys.argv):
-            output_file = sys.argv[i + 1]
+            output_file = os.path.realpath(sys.argv[i + 1])  # 规范化为绝对真实路径
             i += 2
         elif arg.startswith("--"):
             i += 1  # skip flags already handled

@@ -17,6 +17,9 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .exceptions import TransformError, ErrorCode
 
+# 转换代码的长度上限（字符）：资源限制，避免沙箱执行超长代码
+MAX_CODE_LEN = 10_000
+
 
 # ── 关键字黑名单 ──────────────────────────────────────────────
 # 阻止包含这些关键字的代码执行，防止文件操作、网络访问、系统命令等危险行为
@@ -278,6 +281,13 @@ class DataTransformer:
         """
         if not code or not code.strip():
             return df
+
+        # ── 资源限制：拒绝超长代码 ──
+        if len(code) > MAX_CODE_LEN:
+            raise CodeValidationError(
+                f"代码长度超过上限 {MAX_CODE_LEN} 字符，已阻止执行",
+                ErrorCode.TRANSFORM_EXEC_ERROR,
+            )
 
         # ── 第1步：关键字黑名单校验 ──
         blacklist_violations = validate_code_blacklist(code)

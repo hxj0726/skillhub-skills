@@ -138,8 +138,19 @@ function rmrf(p) {
   }
 }
 
+// 拼接路径并校验结果仍位于 baseDir 内，防止路径遍历
+function safeJoin(baseDir, name) {
+  const joined = path.join(baseDir, name);
+  const base = path.resolve(baseDir);
+  const resolved = path.resolve(joined);
+  if (resolved !== base && !resolved.startsWith(base + path.sep)) {
+    fail(2, `路径越界，已拒绝: ${joined}`);
+  }
+  return joined;
+}
+
 function mkTempDir(prefix) {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  return fs.mkdtempSync(safeJoin(os.tmpdir(), prefix));
 }
 
 function copyFile(src, dst) {
@@ -152,8 +163,8 @@ function copyDirContents(srcDir, dstDir) {
   fs.mkdirSync(dstDir, { recursive: true });
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const ent of entries) {
-    const sp = path.join(srcDir, ent.name);
-    const dp = path.join(dstDir, ent.name);
+    const sp = safeJoin(srcDir, ent.name);
+    const dp = safeJoin(dstDir, ent.name);
     if (ent.isDirectory()) {
       copyDirContents(sp, dp);
     } else if (ent.isFile()) {
@@ -169,7 +180,7 @@ function listFilesRel(rootDir) {
   function walk(absDir, relDir) {
     const entries = fs.readdirSync(absDir, { withFileTypes: true });
     for (const ent of entries) {
-      const abs = path.join(absDir, ent.name);
+      const abs = safeJoin(absDir, ent.name);
       const rel = relDir ? `${relDir}/${ent.name}` : ent.name;
       if (shouldExcludeName(ent.name)) continue;
       if (ent.isDirectory()) {
@@ -385,7 +396,7 @@ function main() {
       } else {
         const candidates = fs.readdirSync(htmlDirAbs)
           .filter((n) => /\.html?$/i.test(n))
-          .map((n) => path.join(htmlDirAbs, n))
+          .map((n) => safeJoin(htmlDirAbs, n))
           .filter((p) => fs.statSync(p).isFile());
         if (candidates.length === 1) {
           entry = candidates[0];

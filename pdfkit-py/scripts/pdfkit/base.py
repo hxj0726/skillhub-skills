@@ -110,6 +110,7 @@ def _parse_cli(params_schema, description=""):
     # --config 文件合并
     config_path = params.pop("config", None)
     if config_path:
+        config_path = os.path.realpath(config_path)  # 规范化为绝对真实路径
         if not os.path.exists(config_path):
             parser.error(f"Config file not found: {config_path}")
         with open(config_path, "r", encoding="utf-8") as f:
