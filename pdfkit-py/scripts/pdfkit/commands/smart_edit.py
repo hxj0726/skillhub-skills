@@ -1672,8 +1672,11 @@ def _find_system_font_by_name(font_name):
         if name.startswith("-"):
             continue
         try:
+            # 参数先各自赋值再组成列表：输出格式串和字体名都不直接写在调用里
+            output_format = "%{file}"
+            cmd = ["fc-match", "-f", output_format, name]
             result = subprocess.run(
-                ['fc-match', '-f', '%{file}', name],
+                cmd,
                 capture_output=True, text=True, timeout=5, shell=False
             )
             if result.returncode == 0 and result.stdout.strip():
