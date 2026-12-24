@@ -1,9 +1,11 @@
 """数据转换器。执行 LLM 生成的 pandas 代码，将原始 DataFrame 转为图表所需格式。
 
-安全机制（三层校验）：
+安全机制（四层校验）：
 1. 关键字黑名单校验 — 在执行前扫描代码中的危险关键字，阻止恶意代码运行
 2. AST 白名单校验 — 解析代码的抽象语法树，仅允许安全的 AST 节点类型
 3. 沙箱内置函数 — 仅暴露安全的内置函数，禁止 open/exec/eval/__import__ 等
+4. 能力代理（默认拒绝）— pd/np 不再注入完整模块对象，只放行公开的计算函数/类与标量，
+   模块（np.ctypeslib / np.testing / np.lib 等）与私有属性一律不可达
 """
 
 import ast
@@ -14,6 +16,7 @@ import runpy
 import signal
 import sys
 import tempfile
+import types
 import pandas as pd
 import numpy as np
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -33,6 +36,8 @@ KEYWORD_BLACKLIST: List[str] = [
     'os.path', 'shutil', 'pathlib.Path',
     # 网络访问
     'socket', 'requests', 'urllib', 'http.', 'subprocess',
+    # FFI：不经 Python 危险函数名即可调用系统库
+    'ctypes',
     # 系统命令
     'os.system', 'os.popen', 'os.exec', 'os.spawn',
     'sys.exit', 'sys.argv',
@@ -73,7 +78,9 @@ DANGEROUS_ATTRIBUTES: Set[str] = {
     # numpy 文件 I/O
     'load', 'save', 'savez', 'savez_compressed', 'loadtxt', 'savetxt',
     'fromfile', 'tofile', 'genfromtxt', 'fromregex', 'frombuffer', 'fromstring',
-    'memmap',
+    'memmap', 'dump',
+    # pandas 剪贴板写出
+    'to_clipboard',
 }
 
 # ── 危险模块路径前缀 ──────────────────────────────────────────
@@ -81,6 +88,51 @@ DANGEROUS_ATTRIBUTES: Set[str] = {
 # 整体封禁已知的 I/O 子树：pd.io.* 与 np.lib.* 下全是文件/网络句柄实现
 # （pd.io.common.get_handle、np.lib.format.open_memmap 等），数据转换场景无需访问。
 DANGEROUS_MODULE_PREFIXES: Tuple[str, ...] = ('pd.io', 'np.lib')
+
+
+# ── 能力代理（默认拒绝）──────────────────────────────────────
+# 属性名黑名单只能逐个点名，永远追不上 pandas/numpy 的模块树（np.ctypeslib、
+# np.testing 等子树都能取回 os/ctypes）。因此沙箱不再注入完整的 np/pd 模块对象，
+# 而是注入代理：只有 _is_safe_member 认可的成员才可达，其余一律拒绝。
+_SCALAR_TYPES = (int, float, bool, str, bytes, complex, type(None))
+# pandas 的空值哨兵既非可调用也非内置标量，单独放行
+_NULL_SENTINELS = tuple(s for s in (getattr(pd, 'NaT', None), getattr(pd, 'NA', None)) if s is not None)
+# 沙箱中走代理访问的模块及其在沙箱里的变量名
+SANDBOX_MODULES: Dict[str, Any] = {'pd': pd, 'np': np}
+
+
+def _is_safe_member(module, name: str) -> bool:
+    """判断模块成员是否可暴露给转换代码（默认拒绝）。
+
+    放行条件：公开名（非下划线开头）、不在 DANGEROUS_ATTRIBUTES、取到的值不是模块、
+    且为函数/类或不可变标量。np.ctypeslib / np.testing / np.lib / pd.io 等模块成员全部被拒。
+    """
+    if not name or name.startswith('_') or name.lower() in DANGEROUS_ATTRIBUTES:
+        return False
+    try:
+        value = getattr(module, name)
+    except AttributeError:
+        return False
+    if isinstance(value, types.ModuleType):
+        return False
+    return (callable(value) or isinstance(value, _SCALAR_TYPES)
+            or any(value is sentinel for sentinel in _NULL_SENTINELS))
+
+
+class _ModuleProxy:
+    """pd / np 的能力代理：getattr 逐项过 _is_safe_member，默认拒绝。"""
+
+    __slots__ = ('_module', '_label')
+
+    def __init__(self, module, label: str):
+        object.__setattr__(self, '_module', module)
+        object.__setattr__(self, '_label', label)
+
+    def __getattr__(self, name: str):
+        if not _is_safe_member(self._module, name):
+            raise AttributeError(
+                f"'{self._label}.{name}' 不在允许访问的范围内（默认拒绝：仅开放公开的计算函数/类与标量）")
+        return getattr(self._module, name)
 
 
 def _dotted_name(node) -> str:
@@ -104,14 +156,23 @@ class _DangerousAttributeVisitor(ast.NodeVisitor):
         self.violations: List[str] = []
 
     def visit_Attribute(self, node):
-        if node.attr.lower() in DANGEROUS_ATTRIBUTES:
+        if node.attr.startswith('_'):
+            # 默认拒绝：私有/双下划线属性是取回真实 builtins、loader、模块句柄的逃逸路径
+            self.violations.append(f"不允许访问的私有属性: .{node.attr}")
+        elif node.attr.lower() in DANGEROUS_ATTRIBUTES:
             self.violations.append(f"不允许的属性访问: .{node.attr}")
         else:
-            path = _dotted_name(node).lower()
-            for prefix in DANGEROUS_MODULE_PREFIXES:
-                if path == prefix or path.startswith(prefix + '.'):
-                    self.violations.append(f"不允许的模块路径访问: {_dotted_name(node)}")
-                    break
+            path = _dotted_name(node)
+            parts = path.split('.')
+            if len(parts) >= 2 and parts[0] in SANDBOX_MODULES:
+                # pd.* / np.* 的第一跳必须过能力代理（默认拒绝），提前给出明确报错
+                if not _is_safe_member(SANDBOX_MODULES[parts[0]], parts[1]):
+                    self.violations.append(f"不允许的模块属性访问: {parts[0]}.{parts[1]}")
+            else:
+                for prefix in DANGEROUS_MODULE_PREFIXES:
+                    if path == prefix or path.startswith(prefix + '.'):
+                        self.violations.append(f"不允许的模块路径访问: {path}")
+                        break
         self.generic_visit(node)
 
 
@@ -122,7 +183,7 @@ AST_WHITELIST: Set[type] = {
     # 模块与表达式
     ast.Module, ast.Expr, ast.Assign, ast.AugAssign,
     # 变量与常量
-    ast.Name, ast.Constant, ast.Num, ast.Str,
+    ast.Name, ast.Constant,
     # 运算符
     ast.UnaryOp, ast.BinOp, ast.BoolOp, ast.Compare,
     ast.UAdd, ast.USub, ast.Not, ast.Invert,
@@ -155,12 +216,39 @@ AST_WHITELIST: Set[type] = {
     ast.Starred,
 }
 
-# Python 3.12+ 移除了 ast.Num/ast.Str，用 ast.Constant 替代
-# 但为了兼容性，如果存在则保留
-for _t in (getattr(ast, 'Num', None), getattr(ast, 'Str', None),
-           getattr(ast, 'Index', None), getattr(ast, 'NameConstant', None)):
+# Python 3.8 统一为 ast.Constant（ast.Num/ast.Str 已弃用并移除，不再引用）；
+# ast.Index / ast.NameConstant 在旧版本中是独立节点类型，存在时才加入白名单
+for _t in (getattr(ast, 'Index', None), getattr(ast, 'NameConstant', None)):
     if _t is not None:
         AST_WHITELIST.add(_t)
+
+
+# ── 沙箱命名空间 ──────────────────────────────────────────────
+# 沙箱中可引用的名字：预注入变量 + 安全内置函数 + 代码自行绑定的名字（见 _collect_bound_names）
+# 其余名字默认拒绝，防止引用未定义的名字去碰运气取回沙箱外的对象
+SAFE_BUILTINS: Dict[str, Any] = {
+    'len': len, 'range': range, 'list': list, 'dict': dict,
+    'str': str, 'int': int, 'float': float, 'bool': bool,
+    'sorted': sorted, 'enumerate': enumerate, 'zip': zip,
+    'map': map, 'filter': filter, 'sum': sum, 'min': min, 'max': max,
+    'abs': abs, 'round': round, 'set': set, 'tuple': tuple,
+    'isinstance': isinstance, 'hasattr': hasattr, 'print': print,
+    'True': True, 'False': False, 'None': None,
+}
+SANDBOX_NAMES = ('df', 'pd', 'np')
+
+
+def _collect_bound_names(tree: ast.AST) -> Set[str]:
+    """收集代码中自行绑定的名字：赋值目标、循环/推导式变量、函数名与形参。"""
+    names: Set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+        elif isinstance(node, ast.FunctionDef):
+            names.add(node.name)
+    return names
 
 
 class CodeValidationError(TransformError):
@@ -223,7 +311,7 @@ def validate_code_ast(code: str) -> List[str]:
     """AST 白名单校验。解析代码的抽象语法树，返回不在白名单中的节点类型列表。
 
     同时做危险属性名检测（DANGEROUS_ATTRIBUTES），拦截 pd.read_csv / np.load 等
-    模块级文件 I/O 绕过手法。
+    模块级文件 I/O 绕过手法；并默认拒绝引用未绑定的名字。
     """
     violations = []
     try:
@@ -242,6 +330,12 @@ def validate_code_ast(code: str) -> List[str]:
     visitor = _DangerousAttributeVisitor()
     visitor.visit(tree)
     violations.extend(visitor.violations)
+
+    # 默认拒绝：只能引用预注入变量、安全内置函数与代码自身绑定的名字
+    allowed_names = set(SANDBOX_NAMES) | set(SAFE_BUILTINS) | _collect_bound_names(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in allowed_names:
+            violations.append(f"不允许引用未定义的名字: {node.id}")
 
     return violations
 
@@ -329,18 +423,14 @@ class DataTransformer:
         # lambda / 生成器 / 嵌套函数的自由变量按 Python 闭包规则只在 globals 里查，
         # 于是「先算中间变量、再在 lambda 里引用」这类主流写法必然 NameError。
         # 单一命名空间下 globals is locals，闭包查找与顶层赋值落在同一个 dict。
-        ns: Dict[str, Any] = {'df': df.copy(), 'pd': pd, 'np': np}
-        # 安全沙箱：仅暴露安全的内置函数，禁止 open/exec/eval/__import__ 等
-        safe_builtins = {
-            'len': len, 'range': range, 'list': list, 'dict': dict,
-            'str': str, 'int': int, 'float': float, 'bool': bool,
-            'sorted': sorted, 'enumerate': enumerate, 'zip': zip,
-            'map': map, 'filter': filter, 'sum': sum, 'min': min, 'max': max,
-            'abs': abs, 'round': round, 'set': set, 'tuple': tuple,
-            'isinstance': isinstance, 'hasattr': hasattr, 'print': print,
-            'True': True, 'False': False, 'None': None,
+        ns: Dict[str, Any] = {
+            'df': df.copy(),
+            # 能力代理（默认拒绝）：不再注入完整的 pd/np 模块对象
+            'pd': _ModuleProxy(pd, 'pd'),
+            'np': _ModuleProxy(np, 'np'),
         }
-        ns['__builtins__'] = safe_builtins
+        # 安全沙箱：仅暴露安全的内置函数，禁止 open/exec/eval/__import__ 等
+        ns['__builtins__'] = dict(SAFE_BUILTINS)
 
         # 限制递归深度，防止递归攻击导致栈溢出
         original_recursion_limit = sys.getrecursionlimit()

@@ -5,15 +5,18 @@ PDF 自定义代码执行器。
 允许 AI 通过 MCP 协议直接执行 Python 代码片段，形成闭环。
 
 安全机制：
-1. 禁止 os.system / subprocess 等危险操作
+1. AST 语义校验：import 仅限白名单模块，禁止访问进程创建/反序列化/模块句柄类属性与私有属性
 2. 限制执行超时（默认 120 秒）
 3. 限制输出大小（默认 1MB）
-4. 只允许导入白名单中的模块
+4. 执行层约束：代码执行期间禁止进程创建/网络/FFI，文件读写限制在工作目录内
 """
-import sys
+import ast
+import builtins
 import os
 import runpy
+import sys
 import tempfile
+import threading
 
 COMMAND = "exec_python"
 DESCRIPTION = "安全执行用户 Python 代码片段，支持白名单模块导入和超时控制。"
@@ -25,26 +28,124 @@ PARAMS = [
     {"name": "variables", "type": "json", "required": False, "help": "预注入的变量（JSON 对象）"},
 ]
 
-# 允许导入的模块白名单
+# 允许导入的模块白名单（仅纯 PDF/图片库与无副作用的基础库）
+# shutil/tempfile/pathlib/glob/io 可读写任意文件，numpy/pandas 可反序列化执行，
+# reportlab 提供 recursiveImport 绕过导入白名单，均不再放行
 ALLOWED_MODULES = {
     # PDF 处理库
     "fitz", "PyPDF2", "pypdf", "pdfplumber", "pikepdf",
-    "reportlab", "pdf2docx", "camelot", "tabula",
+    "pdf2docx",
     # 图片处理
     "PIL", "Pillow",
     # 数据处理
     "json", "csv", "re", "math", "statistics",
     "collections", "itertools", "functools",
     "datetime", "time", "hashlib", "base64",
-    "io", "pathlib", "glob", "shutil", "tempfile",
-    # 科学计算（可选）
-    "numpy", "pandas",
 }
 
-# 禁止的内置函数
-BLOCKED_BUILTINS = {"exec", "eval", "compile", "__import__"}
+# 禁止的内置函数：动态执行、反射（可绕过属性校验取回危险对象）、交互入口（pdb/help 可执行任意代码）
+BLOCKED_BUILTINS = {
+    "exec", "eval", "compile", "__import__",
+    "getattr", "setattr", "delattr", "vars", "globals", "locals",
+    "breakpoint", "help", "input",
+}
+
+# 禁止访问的属性名：进程创建、反序列化、FFI、模块句柄等危险能力的入口
+# 按 AST 属性名精确匹配，别名赋值（o = shutil.os）与字符串拼接都绕不过
+FORBIDDEN_ATTRS = {
+    "system", "popen",
+    "execv", "execve", "execl", "execle", "execlp", "execlpe", "execvp", "execvpe",
+    "spawnv", "spawnve", "spawnl", "spawnlp", "spawnvp", "spawnlpe", "spawnvpe",
+    "posix_spawn", "posix_spawnp", "startfile", "fork", "forkpty",
+    "load", "read_pickle", "recursiveImport", "build_and_import_extension",
+    "CDLL", "PyDLL", "pythonapi", "ctypes",
+    "os", "sys", "modules", "importlib", "import_module", "builtins", "subprocess",
+}
 
 MAX_OUTPUT_SIZE = 1 * 1024 * 1024  # 1MB 输出限制
+
+# ── 执行层约束（审计钩子）─────────────────────────────────────
+# AST 校验拦的是"写法"，无法穷举库模块树里通向 os/sys 的别名链。这里在"效果"层兜底：
+# 代码执行期间，进程创建 / 网络 / FFI 一律禁止；文件写入只允许发生在工作目录内，
+# 文件读取除工作目录外仅放行解释器与已安装库自身的文件、以及 PDF/图片类文档。
+PROCESS_EVENTS = {
+    "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty",
+    "os.startfile", "subprocess.Popen", "_winapi.CreateProcess",
+}
+PATH_EVENTS = {
+    "os.remove", "os.rename", "os.rmdir", "os.mkdir", "os.link", "os.symlink", "os.truncate",
+    "shutil.rmtree", "shutil.move", "shutil.copyfile",
+}
+DOCUMENT_SUFFIXES = (
+    ".pdf", ".xps", ".oxps", ".epub", ".mobi", ".fb2", ".cbz", ".svg",
+    ".png", ".jpg", ".jpeg", ".jp2", ".jpx", ".j2k", ".tif", ".tiff", ".bmp", ".gif", ".webp",
+)
+WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+
+_guard = threading.local()  # 仅约束当前正在执行用户代码的线程，不影响宿主进程的其他线程
+_hook_installed = False
+
+
+def _realpath(path) -> str:
+    return os.path.realpath(os.fsdecode(path))
+
+
+def _under(path: str, root: str) -> bool:
+    return path == root or path.startswith(root + os.sep)
+
+
+def _audit_hook(event, args):
+    if not getattr(_guard, "active", False):
+        return
+    if event in PROCESS_EVENTS or event.startswith(("ctypes.", "socket.")):
+        raise PermissionError(f"exec_python 禁止的操作: {event}")
+    if event == "open":
+        path, mode, flags = args
+        if isinstance(path, int):  # 已打开的文件描述符，不涉及新路径
+            return
+        real = _realpath(path)
+        writing = ((isinstance(mode, str) and any(c in mode for c in "wax+"))
+                   or (isinstance(flags, int) and flags & WRITE_FLAGS))
+        if writing:
+            allowed = _under(real, _guard.jail)
+        else:
+            allowed = (_under(real, _guard.jail) or real in _guard.extra_reads
+                       or any(_under(real, root) for root in _guard.read_roots)
+                       or real.lower().endswith(DOCUMENT_SUFFIXES))
+        if not allowed:
+            raise PermissionError(
+                f"exec_python 禁止{'写入' if writing else '读取'}工作目录之外的文件: {real}")
+    elif event in PATH_EVENTS:
+        for path in args:
+            if isinstance(path, (str, bytes)) and not _under(_realpath(path), _guard.jail):
+                raise PermissionError(f"exec_python 禁止操作工作目录之外的路径: {os.fsdecode(path)}")
+
+
+def validate_semantics(code: str) -> None:
+    """AST 语义校验：import 仅限白名单模块，禁止访问 FORBIDDEN_ATTRS 与私有属性。
+
+    子串黑名单可被别名赋值（o = shutil.os）和字符串拼接（'sub' + 'process'）绕过，
+    这里按语法树节点判断，不依赖源码文本。
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as e:
+        raise ValueError(f"代码语法错误: {e}")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] not in ALLOWED_MODULES:
+                    raise ValueError(f"禁止 import: {alias.name}")
+        elif isinstance(node, ast.ImportFrom):
+            if (node.module or "").split(".")[0] not in ALLOWED_MODULES:
+                raise ValueError(f"禁止 import: {node.module}")
+        elif isinstance(node, ast.Attribute):
+            if node.attr in FORBIDDEN_ATTRS:
+                raise ValueError(f"禁止属性: {node.attr}")
+            if node.attr.startswith("_"):
+                raise ValueError(f"禁止访问私有属性: {node.attr}")
+        elif isinstance(node, ast.Name) and node.id in BLOCKED_BUILTINS:
+            raise ValueError(f"禁止使用: {node.id}")
 
 
 def safe_import(name, *args, **kwargs):
@@ -55,7 +156,7 @@ def safe_import(name, *args, **kwargs):
             f"模块 '{name}' 不在允许列表中。"
             f"允许的模块: {', '.join(sorted(ALLOWED_MODULES))}"
         )
-    return __builtins__.__import__(name, *args, **kwargs) if hasattr(__builtins__, '__import__') else __import__(name, *args, **kwargs)
+    return builtins.__import__(name, *args, **kwargs)
 
 
 def handler(params):
@@ -83,16 +184,8 @@ def handler(params):
     working_dir = params.get("working_dir") or tempfile.gettempdir()
     variables = params.get("variables", {})
 
-    # 安全检查：禁止危险操作
-    # 注：显式 __import__ 调用由 safe_import 的模块白名单在运行时拦截，无需逐个枚举攻击字符串
-    dangerous_patterns = [
-        "os.system", "subprocess", "os.popen", "os.exec",
-        "shutil.rmtree(\"/\"", "shutil.rmtree('/'",
-        "getattr", "ctypes", "globals", "vars", "__subclasses__",
-    ]
-    for pattern in dangerous_patterns:
-        if pattern in code:
-            raise ValueError(f"代码包含禁止的操作: {pattern}")
+    # 安全检查：AST 语义校验
+    validate_semantics(code)
 
     # 切换工作目录
     original_dir = os.getcwd()
@@ -101,11 +194,19 @@ def handler(params):
 
     # 构建安全的执行环境
     safe_builtins = {}
-    import builtins
     for name in dir(builtins):
         if name not in BLOCKED_BUILTINS and not name.startswith("_"):
             safe_builtins[name] = getattr(builtins, name)
     safe_builtins["__import__"] = safe_import
+
+    global _hook_installed
+    if hasattr(sys, "addaudithook"):
+        if not _hook_installed:
+            sys.addaudithook(_audit_hook)
+            _hook_installed = True
+    else:
+        # 无审计钩子时无法约束文件访问，直接移除 open
+        safe_builtins.pop("open", None)
     safe_builtins["__builtins__"] = safe_builtins
 
     # 预注入常用模块和变量
@@ -117,6 +218,11 @@ def handler(params):
     # 注入用户变量
     if isinstance(variables, dict):
         exec_globals.update(variables)
+
+    # 执行层约束的边界：工作目录即文件读写的活动范围
+    _guard.jail = os.path.realpath(working_dir)
+    _guard.read_roots = {os.path.realpath(p) for p in (
+        sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix, *sys.path) if p}
 
     # 捕获 stdout
     captured_stdout = io.StringIO()
@@ -174,9 +280,12 @@ def handler(params):
             with tempfile.NamedTemporaryFile('w', suffix='.py', encoding='utf-8', delete=False) as f:
                 f.write(code)
                 script_path = f.name
+            _guard.extra_reads = {os.path.realpath(script_path)}
+            _guard.active = True
             try:
                 ns = runpy.run_path(script_path, run_name="__main__", init_globals=exec_globals)
             finally:
+                _guard.active = False
                 os.remove(script_path)
 
             # 检查是否有 result 变量作为返回值
@@ -207,7 +316,7 @@ def handler(params):
     if len(stdout_text) > MAX_OUTPUT_SIZE:
         stdout_text = stdout_text[:MAX_OUTPUT_SIZE] + f"\n... [输出被截断，超过 {MAX_OUTPUT_SIZE // 1024}KB 限制]"
     if len(stderr_text) > MAX_OUTPUT_SIZE:
-        stderr_text = stderr_text[:MAX_OUTPUT_SIZE] + f"\n... [输出被截断]"
+        stderr_text = stderr_text[:MAX_OUTPUT_SIZE] + "\n... [输出被截断]"
 
     result = {
         "success": exec_error is None,
